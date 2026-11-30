@@ -164,6 +164,18 @@
               <input name="spentOn" type="date" min="0001-01-01" max="9999-12-31" required />
             </label>
             <p id="expense-split-note" class="expense-split-note"></p>
+            <fieldset id="expense-participants" class="expense-participants" hidden disabled>
+              <legend>Split this expense</legend>
+              <label>
+                Split method
+                <select name="splitMethod">
+                  <option value="equal">Equally</option>
+                  <option value="weighted">By weight</option>
+                </select>
+              </label>
+              <p id="expense-weight-note" class="expense-split-note" hidden>A weight of 2 counts twice as much as a weight of 1.</p>
+              <div id="expense-roommates" aria-label="Roommates included in the expense"></div>
+            </fieldset>
             <p id="expense-form-error" class="inventory-form-error" role="alert" hidden></p>
             <div class="inventory-dialog-actions">
               <button id="cancel-expense" type="button">Cancel</button>

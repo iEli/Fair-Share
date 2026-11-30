@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="fairshare-api-base" content="" />
+  <script type="module" src="household-finances.mjs"></script>
   <title>Activity | FairShare</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,7 +16,7 @@
     <aside class="sidebar">
       <a class="dashboard-brand" href="index.html" aria-label="FairShare home"><span class="brand-mark" aria-hidden="true"></span><span>FairShare</span></a>
       <nav class="sidebar-nav" aria-label="Main navigation">
-        <a class="nav-item house-switcher" href="dashboard.html"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5V21H3z"/><path d="M8 21v-7h8v7"/></svg></span><span><strong>Theoretical House</strong><small>Troy, NY (RPI)</small></span></a>
+        <a class="nav-item house-switcher" href="households.html"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5V21H3z"/><path d="M8 21v-7h8v7"/></svg></span><span><strong>Households</strong><small>Manage households</small></span></a>
         <a class="nav-item" href="inventory.html"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h12l3 3v10H4z"/><path d="M8 7V4h6v3"/></svg></span><span>Inventory</span></a>
         <a class="nav-item" href="expenses.html"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M17 7.5c-1.3-1-3-1.5-5-1.5-3 0-5 1.4-5 3.5S9 13 12 13s5 1.4 5 3.5S15 20 12 20c-2 0-3.7-.5-5-1.5"/></svg></span><span>Expenses</span></a>
         <a class="nav-item" href="balances.html"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h10M7 15h4"/></svg></span><span>Balances</span></a>
@@ -26,22 +28,16 @@
       <div class="sidebar-footer"><p>Elias Nemiri<br>John Risi<br>Ervin Owusu<br>India Gaffney<br>Carolyn Shao</p><strong>RPI · CSCI 4440</strong></div>
     </aside>
     <section class="dashboard-main">
-      <header class="topbar"><span class="house-name">Theoretical House</span><div class="topbar-actions"><button class="icon-button" type="button" aria-label="Help"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.8 9a2.4 2.4 0 0 1 4.7.7c0 1.8-2.5 2-2.5 3.8"/><path d="M12 17h.01"/></svg></button><button class="avatar-button" type="button" aria-label="Account">E</button></div></header>
-      <main class="simple-page-content">
-        <p class="simple-page-eyebrow">THEORETICAL HOUSE</p>
+      <header class="topbar"><span class="house-name">FairShare</span><div class="topbar-actions"><button class="icon-button" type="button" aria-label="Help"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.8 9a2.4 2.4 0 0 1 4.7.7c0 1.8-2.5 2-2.5 3.8"/><path d="M12 17h.01"/></svg></button></div></header>
+      <main class="simple-page-content" data-finance-page="activity">
+        <p class="simple-page-eyebrow" hidden></p>
         <h1>Activity</h1>
-        <p class="simple-page-intro">A history of recent household transactions.</p>
-        <section class="activity-panel" aria-label="Past transactions">
-          <h2>Recent activity</h2>
-          <ol class="activity-list">
-            <li><span class="activity-marker paid">✓</span><div><h3>India paid Elias</h3><p>Payment for Toiletries</p></div><time datetime="2026-10-28">Oct 28</time><strong>$6.00</strong></li>
-            <li><span class="activity-marker purchase">＋</span><div><h3>Ervin added a purchase</h3><p>Pizza night · Split between 4 roommates</p></div><time datetime="2026-10-27">Oct 27</time><strong>$38.50</strong></li>
-            <li><span class="activity-marker request">↗</span><div><h3>Elias requested a split</h3><p>Hand soap · 4 household members</p></div><time datetime="2026-10-26">Oct 26</time><strong>$10.94</strong></li>
-            <li><span class="activity-marker paid">✓</span><div><h3>John paid India</h3><p>Payment for groceries</p></div><time datetime="2026-10-24">Oct 24</time><strong>$12.25</strong></li>
-            <li><span class="activity-marker purchase">＋</span><div><h3>Carolyn added a purchase</h3><p>Cleaning supplies · Split between 5 roommates</p></div><time datetime="2026-10-20">Oct 20</time><strong>$17.25</strong></li>
-          </ol>
-          <p class="simple-page-note">These are example transactions for the prototype.</p>
+        <p class="simple-page-intro">Expenses and reimbursements recorded in your household.</p>
+        <p id="finance-status" class="simple-page-note" role="status">Loading activity…</p>
+        <section class="activity-panel" aria-label="Household transactions" hidden>
+          <ol id="finance-list" class="activity-list"></ol>
         </section>
+        <button id="finance-more" class="expense-load-button" type="button" hidden>Load older activity</button>
       </main>
     </section>
   </div>

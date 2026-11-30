@@ -47,6 +47,12 @@ public class HouseholdController {
         return householdService.getForUser(householdId, userId);
     }
 
+    @GetMapping("/{householdId}/members")
+    public List<HouseholdService.MemberDisplay> members(@PathVariable UUID householdId,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return householdService.membersForUser(householdId, authClient.requireUserId(authorization));
+    }
+
     @PostMapping("/{householdId}/invites")
     @ResponseStatus(HttpStatus.CREATED)
     public HouseholdInviteResponse invite(@PathVariable UUID householdId,

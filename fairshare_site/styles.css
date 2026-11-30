@@ -2061,3 +2061,39 @@ body {
   gap: 8px;
   margin: 8px 0;
 }
+
+.expense-participants {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #cddbd9;
+  border-radius: 8px;
+}
+
+.expense-participants select {
+  padding: 8px;
+  border: 1px solid #cddbd9;
+  border-radius: 6px;
+  font: inherit;
+}
+
+.expense-participant {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.expense-participant label {
+  display: flex;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+
+.expense-participant label[hidden] {
+  display: none;
+}
+
+.expense-participant input[type="number"] {
+  width: 5rem;
+}

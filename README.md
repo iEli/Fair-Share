@@ -14,7 +14,7 @@ For a quick walkthrough, open **Log in → View demo household** to reach the sa
 | --- | --- | --- |
 | Landing page and build | [App.vue](fairshare/src/App.vue), [Vite config](fairshare/vite.config.js) | Introduces FairShare and brings the site’s pages together.. Vue renders the landing page. Vite serves the HTML pages in `fairshare_site/` alongside it and includes them in the production build. |
 | Account screens | [Login](fairshare_site/login.html), [signup](fairshare_site/signup.html), [auth script](fairshare_site/auth.mjs), [auth client](fairshare_site/auth-client.mjs) | The forms call the Java API. Auth client handles the requests and stores the sign-in session in the browser. |
-| Dashboard and household pages | [Dashboard](fairshare_site/dashboard.html), [shared styles](fairshare_site/styles.css) | The dashboard links to inventory, expenses, balances, bills, shopping list, and activity. Dashboard and balances use the selected household after sign-in. Bills and activity currently show sample data. |
+| Dashboard and household pages | [Dashboard](fairshare_site/dashboard.html), [shared styles](fairshare_site/styles.css) | Dashboard, balances, bills, and activity use the selected household after sign-in. Bills shows outstanding shares for the current user, and activity shows recorded expenses and reimbursements. |
 | Inventory | [Inventory page](fairshare_site/inventory.html), [inventory script](fairshare_site/inventory.mjs), [guest storage](fairshare_site/inventory-store.mjs) | Lists items, adds items, and adjusts quantities. Signed-in users use the household inventory API. Guest inventory is saved in the browser. |
 | Shopping list | [Shopping list page](fairshare_site/shopping-list.html), [shopping list script](fairshare_site/shopping-list.mjs) | Adds items with an optional category and name of the person who added them. Additions are saved in the browser. |
 | Java API | [auth](fairshare-backend/src/main/java/fairshare_backend/auth), [households](fairshare-backend/src/main/java/fairshare_backend/households), [inventory](fairshare-backend/src/main/java/fairshare_backend/inventory), [expenses](fairshare-backend/src/main/java/fairshare_backend/expenses) | Handles account access, household management, inventory, and shared expenses. |
@@ -127,9 +127,12 @@ Household endpoints require `Authorization: Bearer <Supabase access token>`.
 | --- | --- | --- |
 | `GET` | `/api/households` | Lists households the current user belongs to |
 | `GET` | `/api/households/{id}` | Returns details for a household the current user belongs to |
+| `GET` | `/api/households/{id}/members` | Returns display names for members of a household the caller belongs to |
 | `POST` | `/api/households/{id}/invites` | Owner creates an email-addressed roommate invitation |
 | `POST` | `/api/households/invites/accept` | Accepts a valid invitation for the caller’s confirmed email |
 | `GET` | `/api/households/{id}/balances` | Returns amounts owed, owed to, and net for each member |
+| `GET` | `/api/households/{id}/bills` | Lists the current user's unpaid expense shares, including remaining amounts after reimbursements |
+| `GET` | `/api/households/{id}/activity` | Lists household expense creations and recorded reimbursements, newest first |
 | `POST` | `/api/households` | Creates a household and adds its creator as a member |
 | `GET` | `/api/households/{id}/inventory` | Lists household inventory items |
 | `POST` | `/api/households/{id}/inventory` | Adds an item with its starting quantity |
@@ -148,9 +151,13 @@ Example create request body:
 ### Household expenses
 
 On the [Expenses page](fairshare_site/expenses.html), select **+** to record an
-expense. Signed-in users save to the active household, and the amount is split
-equally among its members. Open **View split** to see outstanding shares and, if
-you paid, record a reimbursement. Guest expenses are stored in the current browser.
+expense. All members of the active household are included in an equal split by
+default. Uncheck anyone who did not share the expense, including yourself if
+applicable. Choose **By weight** to give each included roommate a whole-number
+weight from 1 to 1000. A weight of 2 counts twice as much as a weight of 1.
+Open **View split** to see what was repaid and what remains owed. The original
+payer records a reimbursement after receiving it outside FairShare. Guest
+expenses are stored in the current browser.
 
 All routes require a Supabase bearer token and current household membership.
 Paths below are relative to `/api/households/{householdId}/expenses`.
@@ -175,6 +182,11 @@ For a custom split, include a nonempty `shares` array of objects with `userId`
 and positive `amount` fields. Each user must belong to the household and may appear
 once. Shares must add up to the expense amount.
 
+To specify who is included, send a `participants` array in place of `shares`.
+Each entry contains a household member's `userId` and an optional `weight`, which
+defaults to 1. Leftover cents go to the largest fractional shares, with ties
+resolved in household join order and then by member ID.
+
 Each share includes its original `amount` and its `outstandingAmount`. The payer's
 own share is covered automatically. The expense's `outstandingAmount` sums the
 remaining reimbursements across shares. Send a positive amount and a client-generated
@@ -189,6 +201,11 @@ the current expense without recording the payment again. A payment above the
 outstanding amount or reuse of a payment ID on that share with a different amount
 returns `409`. Other household members get `403` when attempting to record a payment.
 Missing or inaccessible households, expenses, and shares return `404`.
+
+Bills and activity use the same expense and reimbursement tables. Both list routes
+accept `limit` (default 20, maximum 100) and `offset` (default 0). Bills disappear
+when fully repaid. Activity uses the time an expense or reimbursement was recorded,
+so a backdated purchase still appears when it was added to FairShare.
 
 ### Build and tests
 

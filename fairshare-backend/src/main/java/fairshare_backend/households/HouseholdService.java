@@ -12,14 +12,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 public class HouseholdService {
 
     private final JdbcTemplate jdbcTemplate;
+    private final ObjectMapper json;
 
-    public HouseholdService(JdbcTemplate jdbcTemplate) {
+    public HouseholdService(JdbcTemplate jdbcTemplate, ObjectMapper json) {
         this.jdbcTemplate = jdbcTemplate;
+        this.json = json;
     }
 
     @Transactional
@@ -67,6 +70,30 @@ public class HouseholdService {
         }
         return households.getFirst();
     }
+
+    @Transactional(readOnly = true)
+    public List<MemberDisplay> membersForUser(UUID householdId, UUID userId) {
+        getForUser(householdId, userId);
+        return jdbcTemplate.query("""
+                select m.user_id, u.raw_user_meta_data
+                from public.household_members m
+                left join auth.users u on u.id = m.user_id
+                where m.household_id = ?
+                order by m.joined_at, m.user_id
+                """, (row, index) -> {
+            String metadata = row.getString("raw_user_meta_data");
+            String name = null;
+            if (metadata != null) {
+                var profile = json.readTree(metadata);
+                String first = profile.path("first_name").isString() ? profile.path("first_name").asText().strip() : "";
+                String last = profile.path("last_name").isString() ? profile.path("last_name").asText().strip() : "";
+                name = (first + " " + last).strip();
+            }
+            return new MemberDisplay(row.getObject("user_id", UUID.class), name);
+        }, householdId);
+    }
+
+    public record MemberDisplay(UUID userId, String displayName) {}
 
     private HouseholdResponse toResponse(ResultSet row, int rowNum) throws SQLException {
         UUID householdId = row.getObject("id", UUID.class);
