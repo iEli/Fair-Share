@@ -7,6 +7,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="fairshare-api-base" content="" />
+  <script type="module" src="household-overview.mjs"></script>
   <title>FairShare Dashboard</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -24,7 +26,7 @@
 
       <!-- The sidebar links the demo dashboard to the other household pages. -->
       <nav class="sidebar-nav" aria-label="Main navigation">
-        <a class="nav-item active" href="#">
+        <a class="nav-item active house-switcher" href="households.html">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5V21H3z"/><path d="M8 21v-7h8v7"/></svg>
           </span>
@@ -115,10 +117,18 @@
 
       <main class="dashboard-content">
         <h1>Dashboard</h1>
+        <p id="overview-status" role="status"></p>
+        <section class="panel household-settings-panel" id="live-dashboard" data-live-household hidden>
+          <h2 id="dashboard-household"></h2>
+          <p id="dashboard-members"></p>
+          <p id="dashboard-balance"></p>
+          <a href="balances.html">View roommate balances</a>
+          <a href="households.html">Manage households</a>
+        </section>
         <!-- random filler text <p class="dashboard-intro">A quick look at your household’s balances, purchases, and activity.</p> -->
 
         <!-- The balances, recent expenses, and notifications below are sample data. -->
-        <section class="panel household-panel" aria-labelledby="household-heading">
+        <section class="panel household-panel" data-demo-household hidden aria-labelledby="household-heading">
           <h2 id="household-heading">Household Members</h2>
 
           <div class="member-grid">
@@ -142,7 +152,7 @@
           </div>
         </section>
 
-        <div class="dashboard-lower-grid">
+        <div class="dashboard-lower-grid" data-demo-household hidden>
           <section class="panel expenses-panel" aria-labelledby="expenses-heading">
             <div class="expenses-header dashboard-table-row">
               <span id="expenses-heading">Recent Expenses</span>

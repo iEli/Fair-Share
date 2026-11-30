@@ -3,7 +3,9 @@
  * updates through the household API or in guest storage.
  */
 
-import { SESSION_KEY } from './auth-client.mjs'
+import {
+  householdSession, loadActiveHousehold, showHouseholdNavigation,
+} from './household-context.mjs'
 import { loadGuestItems, saveGuestItems } from './inventory-store.mjs'
 
 const grid = document.querySelector('#inventory-grid')
@@ -26,19 +28,6 @@ grid.replaceChildren()
 function showMessage(text = '') {
   message.textContent = text
   message.hidden = text.length === 0
-}
-
-function readSession() {
-  for (const storage of [sessionStorage, localStorage]) {
-    const saved = storage.getItem(SESSION_KEY)
-    if (saved === null) continue
-    try {
-      return JSON.parse(saved)
-    } catch {
-      throw new Error('Your saved sign-in session is invalid. Please log in again.')
-    }
-  }
-  return null
 }
 
 // Send inventory and household requests with the saved sign-in token.
@@ -152,13 +141,13 @@ function setHouseholdName(name) {
   document.querySelector('#breadcrumb-household').textContent = name
 }
 
-// Use guest storage without a session, or load the first household for a signed-in user.
+// Use guest storage without a session, or open the selected household.
 async function initialize() {
   let session
   try {
-    session = readSession()
+    session = await householdSession()
   } catch (error) {
-    startGuestMode(`Using guest inventory. ${error.message}`)
+    showMessage(error.message)
     return
   }
   if (!session?.access_token) {
@@ -168,18 +157,12 @@ async function initialize() {
   accessToken = session.access_token
 
   try {
-    const households = await request('/api/households')
-    if (!Array.isArray(households)) {
-      throw new Error('The household service returned an unexpected response.')
+    household = await loadActiveHousehold(session)
+    if (!household) {
+      window.location.replace('households.html')
+      return
     }
-    if (households.length === 0) {
-      household = await request('/api/households', {
-        method: 'POST',
-        body: { name: 'Theoretical House' },
-      })
-    } else {
-      household = households[0]
-    }
+    showHouseholdNavigation(household)
     setHouseholdName(household.name)
     const result = await request(`/api/households/${encodeURIComponent(household.id)}/inventory`)
     if (!Array.isArray(result)) {

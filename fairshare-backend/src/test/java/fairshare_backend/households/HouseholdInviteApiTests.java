@@ -2,6 +2,7 @@ package fairshare_backend.households;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -33,7 +34,7 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Sql("/households-schema.sql")
+@Sql({"/households-schema.sql", "/inventory-schema.sql"})
 class HouseholdInviteApiTests {
     @Autowired MockMvc mvc;
     @Autowired HouseholdService households;
@@ -104,6 +105,64 @@ class HouseholdInviteApiTests {
         assertNotEquals(original.code(), replacement.code());
         assertTrue(replacement.expiresAt().isAfter(Instant.now()));
         assertEquals(1, inviteCount());
+    }
+
+    @Test
+    void acceptingAnInvitePreservesTheRecipientsOriginalHouseholdAndCanBeRetried() throws Exception {
+        UUID roommate = UUID.randomUUID();
+        var originalHousehold = households.create("Theoretical House", roommate);
+        var invitation = invites.create(household.id(), owner, "roommate@example.com");
+        when(auth.requireUser("Bearer roommate")).thenReturn(
+                new SupabaseAuthClient.AuthenticatedUser(roommate, "Roommate@Example.com"));
+        when(auth.requireUserId("Bearer roommate")).thenReturn(roommate);
+        mvc.perform(post("/api/households/{id}/inventory", household.id()).header("Authorization", "Bearer owner")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Bread\",\"category\":\"Grocery\",\"quantity\":1}"))
+                .andExpect(status().isCreated());
+        mvc.perform(get("/api/households/{id}/inventory", household.id()).header("Authorization", "Bearer roommate"))
+                .andExpect(status().isNotFound());
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(post("/api/households/invites/accept").header("Authorization", "Bearer roommate")
+                    .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(
+                            new HouseholdController.AcceptInviteRequest(invitation.code()))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(household.id().toString()))
+                    .andExpect(jsonPath("$.memberUserIds.length()").value(2));
+        }
+        assertEquals(2, households.listForUser(roommate).size());
+        var preserved = households.getForUser(originalHousehold.id(), roommate);
+        assertEquals(originalHousehold.name(), preserved.name());
+        assertEquals(originalHousehold.memberUserIds(), preserved.memberUserIds());
+        mvc.perform(get("/api/households/{id}/inventory", household.id()).header("Authorization", "Bearer roommate"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].name").value("Bread"));
+        mvc.perform(get("/api/households/{id}/inventory", originalHousehold.id())
+                .header("Authorization", "Bearer roommate"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        assertNotNull(jdbc.queryForObject("select accepted_at from household_invites where id = ?",
+                Timestamp.class, invitation.id()));
+    }
+
+    @Test
+    void acceptanceRequiresMatchingVerifiedEmailAndAnUnexpiredLink() throws Exception {
+        UUID roommate = UUID.randomUUID();
+        var invitation = invites.create(household.id(), owner, "roommate@example.com");
+        var request = post("/api/households/invites/accept").header("Authorization", "Bearer roommate")
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(
+                        new HouseholdController.AcceptInviteRequest(invitation.code())));
+
+        when(auth.requireUser("Bearer roommate")).thenReturn(new SupabaseAuthClient.AuthenticatedUser(roommate, null));
+        mvc.perform(request).andExpect(status().isForbidden());
+        when(auth.requireUser("Bearer roommate")).thenReturn(
+                new SupabaseAuthClient.AuthenticatedUser(roommate, "other@example.com"));
+        mvc.perform(request).andExpect(status().isNotFound());
+        jdbc.update("update household_invites set created_at = ?, expires_at = ? where id = ?",
+                Timestamp.from(Instant.now().minus(Duration.ofDays(10))),
+                Timestamp.from(Instant.now().minus(Duration.ofDays(1))), invitation.id());
+        when(auth.requireUser("Bearer roommate")).thenReturn(
+                new SupabaseAuthClient.AuthenticatedUser(roommate, "roommate@example.com"));
+        mvc.perform(request).andExpect(status().isGone());
+        assertTrue(households.listForUser(roommate).isEmpty());
     }
 
     @Test

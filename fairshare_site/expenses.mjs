@@ -1,4 +1,6 @@
-import { SESSION_KEY } from './auth-client.mjs'
+import {
+  householdSession, loadActiveHousehold, showHouseholdNavigation,
+} from './household-context.mjs'
 
 const guestKey = 'fairshare.guest-expenses'
 const pageSize = 20
@@ -18,8 +20,11 @@ const cancelButton = document.querySelector('#cancel-expense')
 const saveButton = form.querySelector('button[type="submit"]')
 
 const expenses = new Map()
+const openShares = new Set()
+const pendingPayments = new Map()
 let session
 let expensesPath
+let household
 let guestMode = false
 let offset = 0
 let filter = 'all'
@@ -70,7 +75,76 @@ function element(tag, className, text) {
 }
 
 function payerName(expense) {
-  return guestMode || expense.payerUserId === session?.user?.id ? 'You' : 'Household member'
+  return guestMode ? 'You' : memberName(expense.payerUserId)
+}
+
+function memberName(userId) {
+  if (userId === session?.user?.id) return 'You'
+  const index = household?.memberUserIds.indexOf(userId) ?? -1
+  return index < 0 ? 'Former roommate' : `Roommate ${index + 1}`
+}
+
+function paymentForm(expense, share) {
+  const form = element('form', 'expense-payment-form', '')
+  const label = document.createElement('label')
+  const input = document.createElement('input')
+  input.type = 'number'
+  input.min = '0.01'
+  input.max = String(share.outstandingAmount)
+  input.step = '0.01'
+  input.value = input.max
+  input.required = true
+  label.append('Reimbursement amount ($) ', input)
+  const button = element('button', '', 'Record reimbursement')
+  button.type = 'submit'
+  const feedback = element('p', '', '')
+  feedback.setAttribute('role', 'status')
+  form.append(label, button, feedback)
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    if (button.disabled) return
+    const amount = input.valueAsNumber
+    const paymentPath = `${expensesPath}/${expense.id}/shares/${share.userId}/payments`
+    const previous = pendingPayments.get(paymentPath)
+    const payment = previous?.amount === amount ? previous : { amount, paymentId: crypto.randomUUID() }
+    pendingPayments.set(paymentPath, payment)
+    button.disabled = true
+    input.disabled = true
+    feedback.textContent = 'Recording reimbursement…'
+    try {
+      const updated = await request(paymentPath, payment)
+      pendingPayments.delete(paymentPath)
+      expenses.set(updated.id, updated)
+      render()
+      showMessage('Reimbursement recorded.')
+    } catch (error) {
+      feedback.textContent = error.message
+    } finally {
+      button.disabled = false
+      input.disabled = false
+    }
+  })
+  return form
+}
+
+function expenseShares(expense) {
+  const details = element('details', 'expense-shares', '')
+  details.open = openShares.has(expense.id)
+  details.addEventListener('toggle', () => {
+    if (details.open) openShares.add(expense.id)
+    else openShares.delete(expense.id)
+  })
+  const list = document.createElement('ul')
+  for (const share of expense.shares) {
+    const owed = Number(share.outstandingAmount)
+    const summary = owed > 0 ? `${money.format(owed)} still owed` : 'Covered'
+    const row = element('li', '', `${memberName(share.userId)} · ${money.format(share.amount)} share · ${summary}`)
+    if (expense.payerUserId === session.user.id && owed > 0) row.append(paymentForm(expense, share))
+    list.append(row)
+  }
+  details.append(element('summary', '', 'View split'), list)
+  return details
 }
 
 function render() {
@@ -103,6 +177,7 @@ function render() {
 
     row.append(item, element('div', 'purchase-person', payerName(expense)),
       element('div', 'purchase-amount', money.format(expense.amount)), status)
+    if (!guestMode && expense.shares?.length) row.append(expenseShares(expense))
     list.append(row)
   }
 }
@@ -132,19 +207,15 @@ async function loadExpenses() {
 
 async function initialize() {
   try {
-    const saved = sessionStorage.getItem(SESSION_KEY) ?? localStorage.getItem(SESSION_KEY)
-    session = JSON.parse(saved)
-    if (saved !== null && !session?.access_token) throw new Error('Please log in again to load expenses.')
-
+    session = await householdSession()
     let name = 'Guest expenses'
     if (session) {
-      const households = await request('/api/households')
-      if (!Array.isArray(households)) throw new Error('Could not load your households.')
-      const household = households[0]
+      household = await loadActiveHousehold(session)
       if (!household) {
-        showMessage('You need a household before adding expenses.', { href: 'inventory.html', label: 'Set up a household in Inventory' })
+        window.location.replace('households.html')
         return
       }
+      showHouseholdNavigation(household)
       name = household.name
       expensesPath = `/api/households/${encodeURIComponent(household.id)}/expenses`
       await loadExpenses()

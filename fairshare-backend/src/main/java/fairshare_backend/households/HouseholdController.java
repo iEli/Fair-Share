@@ -1,6 +1,8 @@
 package fairshare_backend.households;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import java.util.List;
 import java.util.UUID;
 
@@ -53,6 +55,16 @@ public class HouseholdController {
         UUID userId = authClient.requireUserId(authorization);
         return inviteService.create(householdId, userId, request.email());
     }
+
+    @PostMapping("/invites/accept")
+    public HouseholdResponse acceptInvite(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Valid @RequestBody AcceptInviteRequest request) {
+        var user = authClient.requireUser(authorization);
+        return inviteService.accept(request.code(), user);
+    }
+
+    public record AcceptInviteRequest(@NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{43}") String code) {}
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)

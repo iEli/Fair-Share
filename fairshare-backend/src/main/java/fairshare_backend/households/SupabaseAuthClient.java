@@ -25,6 +25,10 @@ public class SupabaseAuthClient {
     }
 
     public UUID requireUserId(String authorization) {
+        return requireUser(authorization).id();
+    }
+
+    public AuthenticatedUser requireUser(String authorization) {
         if (authorization == null || !authorization.startsWith("Bearer ")
                 || authorization.substring(7).isBlank()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Supabase access token required");
@@ -40,7 +44,9 @@ public class SupabaseAuthClient {
             if (user == null || !(user.get("id") instanceof String id)) {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid Supabase access token");
             }
-            return UUID.fromString(id);
+            String verifiedEmail = user.get("email_confirmed_at") instanceof String confirmedAt
+                    && !confirmedAt.isBlank() && user.get("email") instanceof String email ? email : null;
+            return new AuthenticatedUser(UUID.fromString(id), verifiedEmail);
         } catch (RestClientResponseException e) {
             if (e.getStatusCode().is4xxClientError()) {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid Supabase access token");
@@ -52,4 +58,6 @@ public class SupabaseAuthClient {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid Supabase user ID");
         }
     }
+
+    public record AuthenticatedUser(UUID id, String verifiedEmail) {}
 }

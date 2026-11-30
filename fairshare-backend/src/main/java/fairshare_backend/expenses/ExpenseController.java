@@ -19,7 +19,7 @@ import fairshare_backend.households.SupabaseAuthClient;
 import jakarta.validation.Valid;
 
 @RestController
-@RequestMapping("/api/households/{householdId}/expenses")
+@RequestMapping("/api/households/{householdId}")
 public class ExpenseController {
 
     private final SupabaseAuthClient authClient;
@@ -30,7 +30,7 @@ public class ExpenseController {
         this.expenses = expenses;
     }
 
-    @PostMapping
+    @PostMapping("/expenses")
     public ResponseEntity<ExpenseResponse> create(@PathVariable UUID householdId,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @Valid @RequestBody CreateExpenseRequest request) {
@@ -39,7 +39,7 @@ public class ExpenseController {
         return ResponseEntity.created(location).body(expense);
     }
 
-    @GetMapping
+    @GetMapping("/expenses")
     public List<ExpenseResponse> list(@PathVariable UUID householdId,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @RequestParam(defaultValue = "20") int limit,
@@ -47,13 +47,19 @@ public class ExpenseController {
         return expenses.list(householdId, authClient.requireUserId(authorization), limit, offset);
     }
 
-    @GetMapping("/{expenseId}")
+    @GetMapping("/balances")
+    public List<ExpenseService.MemberBalance> balances(@PathVariable UUID householdId,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return expenses.balances(householdId, authClient.requireUserId(authorization));
+    }
+
+    @GetMapping("/expenses/{expenseId}")
     public ExpenseResponse get(@PathVariable UUID householdId, @PathVariable UUID expenseId,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         return expenses.get(householdId, authClient.requireUserId(authorization), expenseId);
     }
 
-    @PostMapping("/{expenseId}/shares/{memberId}/payments")
+    @PostMapping("/expenses/{expenseId}/shares/{memberId}/payments")
     public ExpenseResponse recordPayment(@PathVariable UUID householdId, @PathVariable UUID expenseId,
             @PathVariable UUID memberId,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,

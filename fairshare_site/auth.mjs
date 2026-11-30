@@ -1,4 +1,5 @@
 import { requestAuth, saveSession } from './auth-client.mjs'
+import { pendingInvite } from './household-context.mjs'
 
 const form = document.querySelector('form[data-auth]')
 if (form) {
@@ -48,11 +49,13 @@ if (form) {
         const remember = form.elements.namedItem('remember')?.checked ?? false
         saveSession(session, remember)
         form.reset()
-        window.location.assign('dashboard.html')
+        window.location.assign(pendingInvite() ? 'households.html' : 'dashboard.html')
       } else {
         // Confirmation-required signup must not pretend the user is logged in.
         form.reset()
-        showMessage('Check your email to confirm your account, then return here to log in.', 'success')
+        showMessage(pendingInvite()
+          ? 'Confirm your email, then log in on this browser to accept your household invitation.'
+          : 'Check your email to confirm your account, then return here to log in.', 'success')
       }
     } catch (error) {
       showMessage(error.message, 'error')

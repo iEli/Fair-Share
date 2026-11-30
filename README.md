@@ -14,7 +14,7 @@ For a quick walkthrough, open **Log in → View demo household** to reach the sa
 | --- | --- | --- |
 | Landing page and build | [App.vue](fairshare/src/App.vue), [Vite config](fairshare/vite.config.js) | Introduces FairShare and brings the site’s pages together.. Vue renders the landing page. Vite serves the HTML pages in `fairshare_site/` alongside it and includes them in the production build. |
 | Account screens | [Login](fairshare_site/login.html), [signup](fairshare_site/signup.html), [auth script](fairshare_site/auth.mjs), [auth client](fairshare_site/auth-client.mjs) | The forms call the Java API. Auth client handles the requests and stores the sign-in session in the browser. |
-| Dashboard and household pages | [Dashboard](fairshare_site/dashboard.html), [shared styles](fairshare_site/styles.css) | The dashboard links to inventory, expenses, balances, bills, shopping list, and activity. Dashboard, balances, bills, and activity currently show sample data. |
+| Dashboard and household pages | [Dashboard](fairshare_site/dashboard.html), [shared styles](fairshare_site/styles.css) | The dashboard links to inventory, expenses, balances, bills, shopping list, and activity. Dashboard and balances use the selected household after sign-in. Bills and activity currently show sample data. |
 | Inventory | [Inventory page](fairshare_site/inventory.html), [inventory script](fairshare_site/inventory.mjs), [guest storage](fairshare_site/inventory-store.mjs) | Lists items, adds items, and adjusts quantities. Signed-in users use the household inventory API. Guest inventory is saved in the browser. |
 | Shopping list | [Shopping list page](fairshare_site/shopping-list.html), [shopping list script](fairshare_site/shopping-list.mjs) | Adds items with an optional category and name of the person who added them. Additions are saved in the browser. |
 | Java API | [auth](fairshare-backend/src/main/java/fairshare_backend/auth), [households](fairshare-backend/src/main/java/fairshare_backend/households), [inventory](fairshare-backend/src/main/java/fairshare_backend/inventory), [expenses](fairshare-backend/src/main/java/fairshare_backend/expenses) | Handles account access, household management, inventory, and shared expenses. |
@@ -128,6 +128,8 @@ Household endpoints require `Authorization: Bearer <Supabase access token>`.
 | `GET` | `/api/households` | Lists households the current user belongs to |
 | `GET` | `/api/households/{id}` | Returns details for a household the current user belongs to |
 | `POST` | `/api/households/{id}/invites` | Owner creates an email-addressed roommate invitation |
+| `POST` | `/api/households/invites/accept` | Accepts a valid invitation for the caller’s confirmed email |
+| `GET` | `/api/households/{id}/balances` | Returns amounts owed, owed to, and net for each member |
 | `POST` | `/api/households` | Creates a household and adds its creator as a member |
 | `GET` | `/api/households/{id}/inventory` | Lists household inventory items |
 | `POST` | `/api/households/{id}/inventory` | Adds an item with its starting quantity |
@@ -146,9 +148,9 @@ Example create request body:
 ### Household expenses
 
 On the [Expenses page](fairshare_site/expenses.html), select **+** to record an
-expense. Signed-in users save to the first household on their account, and the
-amount is split equally among its members. Guest expenses are stored in the
-current browser.
+expense. Signed-in users save to the active household, and the amount is split
+equally among its members. Open **View split** to see outstanding shares and, if
+you paid, record a reimbursement. Guest expenses are stored in the current browser.
 
 All routes require a Supabase bearer token and current household membership.
 Paths below are relative to `/api/households/{householdId}/expenses`.
@@ -317,42 +319,44 @@ expired invitation rotates its code and resets its expiry. Ordinary members get
 `403`; nonmembers and missing households get `404`; missing/invalid authentication
 gets `401`. Malformed IDs or missing/invalid email bodies return `400`.
 
-This endpoint creates a pending invitation; it does not send email, create a Supabase
-account, or add a household member. Share the code manually for now. Accepting an
-invitation is a separate endpoint that is not implemented yet; it will need to
-verify the code hash, expiry, and the authenticated recipient's verified email,
-then atomically add membership and mark the invitation accepted.
+In the app, open **Manage households** and create an invitation for your roommate's
+email. Copy the link and share it directly. After opening the link, the roommate
+can sign in or create an account, confirm their email, and sign in on the same
+browser to resume the invitation. They can also reopen the original link.
+
+`POST /api/households/invites/accept` takes `{"code":"..."}`. The API verifies the
+recipient's confirmed email and accepts the invitation in the same transaction as
+adding the membership. After acceptance, the app switches to the shared household.
+Any previous household remains available in **Manage households**.
 
 
 ## Connected login and signup pages
 
 Run the Java backend on port 8080 and `npm run dev` in `fairshare/`. The Vue landing
 page opens `/login.html` and `/signup.html`. Vite serves the canonical pages from
-`fairshare_site/` and includes them (plus the dashboard/inventory/expenses pages
-and shared assets) in the production build. The inventory page loads the signed-in
-user's most recently created household, creates a "Theoretical House" if the user
-has none, and reads and updates its SQL-backed inventory. No login is required:
-guests can use the inventory immediately, with changes saved locally in that
-browser and not shared with other users or devices.
+`fairshare_site/` and includes them in the production build. For signed-in users,
+Dashboard, Inventory, Expenses, and Balances use the active household. If the
+account has no households, the app opens the create or join screen. Guest inventory
+is saved locally in the browser.
 
 Forms call `POST /api/auth/login` and `POST /api/auth/signup` as JSON. Signup checks
 matching passwords and forwards first/last names as Supabase display metadata.
 It shows a confirmation-email message when Supabase returns no session, and opens
-the dashboard when signup or login returns a session. The dashboard still shows sample data.
+the dashboard when signup or login returns a session, unless an invitation is pending.
 
 For separate frontend/backend deployments, set `VITE_API_BASE_URL` to the HTTPS
 Java backend origin **before building**, and include the frontend origin in the
 backend's `APP_ALLOWED_ORIGINS`. See `fairshare/.env.example`. When blank, API
 requests use the frontend origin; Vite's dev server proxies `/api` to localhost:8080.
 For standalone `fairshare_site/` hosting, fill the `fairshare-api-base` meta tag in
-login/signup/inventory HTML with your backend origin, or reverse-proxy `/api` to
+each page that uses the API with your backend origin, or reverse-proxy `/api` to
 the backend.
 
 Sessions use `sessionStorage` by default and `localStorage` when Remember me is
 checked. Only the user, tokens, and expiry are saved; passwords are never stored or
-placed in a URL. Future API consumers must send the access token as a bearer header
-and use the existing refresh endpoint to rotate expired tokens. No browser-side
-session is an authorization decision; the API still validates tokens.
+placed in a URL. Household pages use the refresh endpoint before loading if the
+session is about to expire. The API validates the bearer token and household
+membership on every household request.
 
 Run `npm test` and `npm run build` in `fairshare/`, and `./mvnw test` in
 `fairshare-backend/`. UI verification uses an isolated mock Supabase service and
