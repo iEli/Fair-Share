@@ -3,6 +3,7 @@ export const SESSION_KEY = 'fairshare.session'
 export function authErrorMessage(status, endpoint) {
   if (status === 429) return 'Too many attempts. Please wait a few minutes and try again.'
   if (status >= 500) return 'We could not reach the account service. Please try again shortly.'
+  if (endpoint === 'refresh') return 'Your session expired. Please log in again.'
   if (status === 401 || status === 403) return 'Check your email and password. If you just signed up, confirm your email first.'
   if (endpoint === 'signup') return 'We could not create your account. Check your details and use a stronger password, or try logging in.'
   return 'We could not sign you in. Please check your details and try again.'
@@ -27,7 +28,7 @@ export async function requestAuth(endpoint, payload, { baseUrl = '', fetchImpl =
   try { session = await response.json() } catch {
     throw new Error('The account service returned an unexpected response. Please try again.')
   }
-  if (!session?.user?.id || (endpoint === 'login' && (!session.access_token || !session.refresh_token))) {
+  if (!session?.user?.id || (endpoint !== 'signup' && (!session.access_token || !session.refresh_token))) {
     throw new Error('The account service returned an incomplete response. Please try again.')
   }
   return session

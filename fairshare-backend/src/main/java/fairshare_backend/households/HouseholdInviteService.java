@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -19,9 +20,13 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class HouseholdInviteService {
     private final JdbcTemplate jdbc;
+    private final HouseholdService households;
     private final SecureRandom random = new SecureRandom();
 
-    public HouseholdInviteService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    public HouseholdInviteService(JdbcTemplate jdbc, HouseholdService households) {
+        this.jdbc = jdbc;
+        this.households = households;
+    }
 
     @Transactional
     public HouseholdInviteResponse create(UUID householdId, UUID userId, String email) {
@@ -73,6 +78,48 @@ public class HouseholdInviteService {
                     """, userId, hash, Timestamp.from(now), Timestamp.from(expiresAt), id);
         }
         return new HouseholdInviteResponse(id, householdId, email, code, now, expiresAt);
+    }
+
+    @Transactional
+    public HouseholdResponse accept(String code, SupabaseAuthClient.AuthenticatedUser user) {
+        if (user.verifiedEmail() == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Confirm your email before accepting the invitation");
+        }
+        String email = user.verifiedEmail().strip().toLowerCase(Locale.ROOT);
+        String tokenHash = hash(code);
+        // Use the same household lock as invite creation so a link cannot be reissued during acceptance.
+        var householdIds = jdbc.queryForList("""
+                select h.id from public.households h
+                where h.id = (select household_id from public.household_invites where token_hash = ?)
+                for update
+                """, UUID.class, tokenHash);
+        if (householdIds.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Invitation not found");
+        }
+        UUID householdId = householdIds.getFirst();
+        var matches = jdbc.query("""
+                select id, expires_at, accepted_at from public.household_invites
+                where household_id = ? and token_hash = ? and email = ?
+                """, (row, index) -> new PreviousInvite(row.getObject("id", UUID.class),
+                    row.getTimestamp("expires_at").toInstant(), row.getTimestamp("accepted_at") != null),
+                householdId, tokenHash, email);
+        if (matches.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Invitation not found for this email");
+        }
+        var invite = matches.getFirst();
+        Instant now = Instant.now();
+        if (!invite.expiresAt().isAfter(now)) {
+            throw new ResponseStatusException(HttpStatus.GONE, "Invitation expired");
+        }
+        if (invite.accepted()) {
+            return households.getForUser(householdId, user.id());
+        }
+        jdbc.update("""
+                insert into public.household_members (household_id, user_id) values (?, ?)
+                on conflict do nothing
+                """, householdId, user.id());
+        jdbc.update("update public.household_invites set accepted_at = ? where id = ?", Timestamp.from(now), invite.id());
+        return households.getForUser(householdId, user.id());
     }
 
     private String hash(String code) {

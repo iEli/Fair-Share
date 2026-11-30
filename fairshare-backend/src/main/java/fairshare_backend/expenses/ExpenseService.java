@@ -35,6 +35,8 @@ public class ExpenseService {
                 end as outstanding_cents
             from selected_expenses e
             join public.expense_shares s on s.expense_id = e.id
+            """;
+    private static final String EXPENSE_ORDER = """
             order by e.spent_on desc, e.created_at desc, e.id desc, s.user_id
             """;
 
@@ -88,8 +90,37 @@ public class ExpenseService {
                     order by spent_on desc, created_at desc, id desc
                     limit ? offset ?
                 )
-                """ + WITH_SHARES, this::readExpenses, householdId, limit, offset);
+                """ + WITH_SHARES + EXPENSE_ORDER, this::readExpenses, householdId, limit, offset);
     }
+
+    @Transactional(readOnly = true)
+    public List<MemberBalance> balances(UUID householdId, UUID userId) {
+        households.getForUser(householdId, userId);
+        return jdbc.query("""
+                with selected_expenses as (
+                    select * from public.expenses where household_id = ?
+                ), outstanding as (
+                """ + WITH_SHARES + """
+                ), entries as (
+                    select user_id, outstanding_cents as owed_by_member, 0 as owed_to_member from outstanding
+                    union all
+                    select payer_user_id, 0, outstanding_cents from outstanding
+                )
+                select m.user_id, coalesce(sum(e.owed_by_member), 0) as owes_cents,
+                    coalesce(sum(e.owed_to_member), 0) as owed_cents
+                from public.household_members m
+                left join entries e on e.user_id = m.user_id
+                where m.household_id = ?
+                group by m.user_id, m.joined_at
+                order by m.joined_at, m.user_id
+                """, (row, index) -> {
+            BigDecimal owes = row.getBigDecimal("owes_cents").movePointLeft(2);
+            BigDecimal owed = row.getBigDecimal("owed_cents").movePointLeft(2);
+            return new MemberBalance(row.getObject("user_id", UUID.class), owes, owed, owed.subtract(owes));
+        }, householdId, householdId);
+    }
+
+    public record MemberBalance(UUID userId, BigDecimal owes, BigDecimal owed, BigDecimal net) {}
 
     @Transactional(readOnly = true)
     public ExpenseResponse get(UUID householdId, UUID userId, UUID expenseId) {
@@ -179,7 +210,7 @@ public class ExpenseService {
                 with selected_expenses as (
                     select * from public.expenses where household_id = ? and id = ?
                 )
-                """ + WITH_SHARES, this::readExpenses, householdId, expenseId);
+                """ + WITH_SHARES + EXPENSE_ORDER, this::readExpenses, householdId, expenseId);
         if (results.isEmpty()) {
             throw expenseNotFound();
         }

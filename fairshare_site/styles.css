@@ -2018,3 +2018,46 @@ body {
 .auth-message[data-kind="error"] { background: #fff0ee; color: #96372b; }
 .auth-message[data-kind="success"] { background: var(--color-primary-light); color: #12564f; }
 @media (max-width: 360px) { .auth-field-row { grid-template-columns: 1fr; } .auth-card { padding: 22px; } }
+
+.household-settings {
+  max-width: 620px;
+  padding: 32px 20px;
+  margin: 0 auto;
+}
+
+.household-settings-panel {
+  margin: 20px 0;
+  padding: 20px;
+}
+
+.household-settings-form:not([hidden]) {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.household-settings-form input,
+.household-settings-form select {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--color-border, #b8c7c5);
+  border-radius: 6px;
+  font: inherit;
+}
+
+[data-demo-household][hidden],
+[data-live-household][hidden] {
+  display: none;
+}
+
+.expense-shares {
+  grid-column: 1 / -1;
+}
+
+.expense-payment-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}

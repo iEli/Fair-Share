@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="fairshare-api-base" content="" />
+  <title>Households | FairShare</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script type="module" src="households.mjs"></script>
+</head>
+<body class="dashboard-body">
+  <main class="household-settings">
+    <a href="dashboard.html">← Dashboard</a>
+    <h1>Households</h1>
+    <p id="household-status" role="status" aria-live="polite">Loading…</p>
+
+    <section class="panel household-settings-panel" id="household-auth" hidden>
+      <h2 id="household-auth-title">Sign in to manage households</h2>
+      <p><a href="login.html">Log in</a> or <a href="signup.html">create an account</a>.</p>
+    </section>
+
+    <section class="panel household-settings-panel" id="pending-invite" hidden>
+      <h2>Join household</h2>
+      <p id="invite-account"></p>
+      <p>Accept the invitation with the account that matches the invited email.</p>
+      <button class="auth-submit" id="accept-invite" type="button">Accept invitation</button>
+      <button id="dismiss-invite" type="button">Dismiss invitation</button>
+      <p><a href="login.html">Log in with a different account</a></p>
+    </section>
+
+    <div id="household-controls" hidden>
+      <section class="panel household-settings-panel" id="household-picker" hidden>
+        <h2>Your households</h2>
+        <form id="switch-household" class="household-settings-form">
+          <label for="household-selection">Active household</label>
+          <select id="household-selection" name="household" required></select>
+          <button class="auth-submit" type="submit">Open household</button>
+        </form>
+      </section>
+
+      <section class="panel household-settings-panel">
+        <h2>Create a household</h2>
+        <form id="create-household" class="household-settings-form">
+          <label for="new-household-name">Household name</label>
+          <input id="new-household-name" name="name" maxlength="100" required />
+          <button class="auth-submit" type="submit">Create household</button>
+        </form>
+      </section>
+
+      <section class="panel household-settings-panel" id="join-household">
+        <h2>Have an invite?</h2>
+        <form id="enter-invite" class="household-settings-form">
+          <label for="invite-input">Invitation link or code</label>
+          <input id="invite-input" name="invite" maxlength="2048" required />
+          <button class="auth-submit" type="submit">Continue</button>
+        </form>
+      </section>
+
+      <section class="panel household-settings-panel" id="invite-roommate" hidden>
+        <h2>Invite a roommate to <span id="invite-household-name"></span></h2>
+        <form id="create-invite" class="household-settings-form">
+          <label for="invite-email">Roommate’s email</label>
+          <input id="invite-email" name="email" type="email" maxlength="254" required />
+          <button class="auth-submit" type="submit">Create invite link</button>
+        </form>
+        <div id="invite-result" class="household-settings-form" hidden>
+          <label for="invite-link">Share this link with your roommate</label>
+          <input id="invite-link" readonly />
+          <button id="copy-invite" type="button">Copy link</button>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

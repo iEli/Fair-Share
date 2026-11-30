@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="fairshare-api-base" content="" />
+  <script type="module" src="household-overview.mjs"></script>
   <title>Balances | FairShare</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -30,12 +32,17 @@
       <main class="simple-page-content">
         <p class="simple-page-eyebrow">THEORETICAL HOUSE</p>
         <h1>Balances</h1>
+        <p id="overview-status" role="status"></p>
+        <section class="balance-summary" id="live-balances" data-live-household hidden aria-label="Your balance">
+          <div><p>Your net balance</p><strong id="member-net"></strong><span id="member-summary"></span></div>
+        </section>
+        <section class="simple-card-grid" id="roommate-balances" aria-label="Roommate balances"></section>
         <p class="simple-page-intro">A quick snapshot of what each roommate is owed.</p>
-        <section class="balance-summary" aria-label="Your total balance">
+        <section class="balance-summary" data-demo-household hidden aria-label="Your total balance">
           <div><p>Your balance</p><strong>$30.00</strong><span>You are owed</span></div>
           <div class="balance-summary-note">Balances shown are sample amounts for this prototype.</div>
         </section>
-        <section class="simple-card-grid" aria-label="Roommate balances">
+        <section class="simple-card-grid" data-demo-household hidden aria-label="Roommate balances">
           <article class="simple-card balance-card"><div class="simple-avatar">E</div><div class="simple-card-copy"><h2>Elias Nemiri</h2><p>Current balance</p></div><strong class="balance-positive">+$30.00</strong></article>
           <article class="simple-card balance-card"><div class="simple-avatar">J</div><div class="simple-card-copy"><h2>John Risi</h2><p>Current balance</p></div><strong class="balance-negative">−$6.00</strong></article>
           <article class="simple-card balance-card"><div class="simple-avatar">E</div><div class="simple-card-copy"><h2>Ervin Owusu</h2><p>Current balance</p></div><strong class="balance-positive">+$61.00</strong></article>

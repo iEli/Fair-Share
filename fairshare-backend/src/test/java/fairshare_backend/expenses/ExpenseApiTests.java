@@ -151,6 +151,30 @@ class ExpenseApiTests {
     }
 
     @Test
+    void balancesIncludeAllExpensesAndReflectPartialReimbursements() throws Exception {
+        String location = create("""
+                {"description":"Groceries","amount":60,"spentOn":"2026-01-01"}
+                """).andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
+        for (int index = 0; index < 20; index++) {
+            create("""
+                    {"description":"Supplies","amount":2,"spentOn":"2026-01-02"}
+                    """).andExpect(status().isCreated());
+        }
+        pay(location, "payer", UUID.randomUUID(), "10.00").andExpect(status().isOk());
+        String path = base.substring(0, base.lastIndexOf('/')) + "/balances";
+        mvc.perform(get(path).header("Authorization", "Bearer roommate"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].userId").value(payer.toString()))
+                .andExpect(jsonPath("$[0].owed").value(40))
+                .andExpect(jsonPath("$[0].owes").value(0))
+                .andExpect(jsonPath("$[0].net").value(40))
+                .andExpect(jsonPath("$[1].userId").value(roommate.toString()))
+                .andExpect(jsonPath("$[1].owes").value(40))
+                .andExpect(jsonPath("$[1].net").value(-40));
+        mvc.perform(get(path).header("Authorization", "Bearer outsider")).andExpect(status().isNotFound());
+    }
+
+    @Test
     void concurrentPaymentsCannotOverpay() throws Exception {
         String location = create(customSplit(roommate, "10.00")).andExpect(status().isCreated())
                 .andReturn().getResponse().getHeader("Location");
