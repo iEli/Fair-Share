@@ -1,7 +1,3 @@
--- Supabase Auth's user table is stubbed for local tests.
-create schema if not exists auth;
-create table if not exists auth.users (id uuid primary key);
-
 create table if not exists public.expenses (
     id uuid primary key,
     household_id uuid not null references public.households(id) on delete cascade,

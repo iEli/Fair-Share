@@ -74,6 +74,22 @@ export async function loadActiveHousehold(session) {
   return activeHousehold(session, households)
 }
 
+export async function loadHouseholdMemberNames(session, household) {
+  try {
+    const members = await householdRequest(session, `/api/households/${encodeURIComponent(household.id)}/members`)
+    return new Map(members.map(({ userId, displayName }) => [userId, displayName]))
+  } catch {
+    return new Map()
+  }
+}
+
+export function householdMemberName(household, names, userId) {
+  const name = names.get(userId)
+  if (name) return name
+  const index = household?.memberUserIds.indexOf(userId) ?? -1
+  return index < 0 ? 'Former roommate' : `Roommate ${index + 1}`
+}
+
 export function showHouseholdNavigation(household) {
   const switcher = document.querySelector('.house-switcher')
   if (!switcher) return

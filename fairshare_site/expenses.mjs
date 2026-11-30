@@ -1,5 +1,5 @@
 import {
-  householdSession, loadActiveHousehold, showHouseholdNavigation,
+  householdMemberName, householdSession, loadActiveHousehold, loadHouseholdMemberNames, showHouseholdNavigation,
 } from './household-context.mjs'
 
 const guestKey = 'fairshare.guest-expenses'
@@ -18,10 +18,14 @@ const form = document.querySelector('#add-expense-form')
 const formError = document.querySelector('#expense-form-error')
 const cancelButton = document.querySelector('#cancel-expense')
 const saveButton = form.querySelector('button[type="submit"]')
+const participantFields = document.querySelector('#expense-participants')
+const roommateList = document.querySelector('#expense-roommates')
+const weightNote = document.querySelector('#expense-weight-note')
 
 const expenses = new Map()
 const openShares = new Set()
 const pendingPayments = new Map()
+let memberNames = new Map()
 let session
 let expensesPath
 let household
@@ -79,9 +83,50 @@ function payerName(expense) {
 }
 
 function memberName(userId) {
-  if (userId === session?.user?.id) return 'You'
-  const index = household?.memberUserIds.indexOf(userId) ?? -1
-  return index < 0 ? 'Former roommate' : `Roommate ${index + 1}`
+  return userId === session?.user?.id ? 'You' : householdMemberName(household, memberNames, userId)
+}
+
+function updateWeights() {
+  const weighted = form.elements.splitMethod.value === 'weighted'
+  weightNote.hidden = !weighted
+  for (const row of roommateList.children) {
+    const checkbox = row.querySelector('input[type="checkbox"]')
+    const weight = row.querySelector('input[type="number"]')
+    weight.closest('label').hidden = !weighted || !checkbox.checked
+    weight.disabled = !weighted || !checkbox.checked
+  }
+}
+
+function showParticipants() {
+  roommateList.replaceChildren()
+  for (const userId of household.memberUserIds) {
+    const row = element('div', 'expense-participant', '')
+    const label = document.createElement('label')
+    const checkbox = document.createElement('input')
+    checkbox.type = 'checkbox'
+    checkbox.name = 'participant'
+    checkbox.value = userId
+    checkbox.defaultChecked = true
+    const name = memberName(userId)
+    label.append(checkbox, name)
+
+    const weightLabel = document.createElement('label')
+    const weight = document.createElement('input')
+    weight.type = 'number'
+    weight.name = `weight-${userId}`
+    weight.min = '1'
+    weight.max = '1000'
+    weight.step = '1'
+    weight.defaultValue = '1'
+    weight.required = true
+    weight.setAttribute('aria-label', `Weight for ${name}`)
+    weightLabel.append('Weight ', weight)
+    row.append(label, weightLabel)
+    roommateList.append(row)
+  }
+  participantFields.hidden = false
+  participantFields.disabled = false
+  updateWeights()
 }
 
 function paymentForm(expense, share) {
@@ -138,7 +183,16 @@ function expenseShares(expense) {
   const list = document.createElement('ul')
   for (const share of expense.shares) {
     const owed = Number(share.outstandingAmount)
-    const summary = owed > 0 ? `${money.format(owed)} still owed` : 'Covered'
+    const paid = Number(share.amount) - owed
+    let summary = 'Nothing owed'
+    if (share.userId === expense.payerUserId && paid > 0) {
+      summary = 'Paid upfront'
+    } else if (paid > 0) {
+      summary = `${money.format(paid)} repaid`
+      if (owed > 0) summary += ` · ${money.format(owed)} still owed`
+    } else if (owed > 0) {
+      summary = `${money.format(owed)} still owed`
+    }
     const row = element('li', '', `${memberName(share.userId)} · ${money.format(share.amount)} share · ${summary}`)
     if (expense.payerUserId === session.user.id && owed > 0) row.append(paymentForm(expense, share))
     list.append(row)
@@ -165,6 +219,7 @@ function render() {
   }
   for (const expense of visible) {
     const row = element('article', 'purchase-grid purchase-row', '')
+    row.id = `expense-${expense.id}`
     const item = element('div', 'purchase-item', '')
     const details = document.createElement('div')
     details.append(element('h2', '', expense.description), element('p', '', expense.spentOn))
@@ -207,6 +262,7 @@ async function loadExpenses() {
 
 async function initialize() {
   try {
+    let linkedExpenseError = false
     session = await householdSession()
     let name = 'Guest expenses'
     if (session) {
@@ -219,6 +275,22 @@ async function initialize() {
       name = household.name
       expensesPath = `/api/households/${encodeURIComponent(household.id)}/expenses`
       await loadExpenses()
+      memberNames = await loadHouseholdMemberNames(session, household)
+      const linkedExpenseId = new URLSearchParams(window.location.search).get('expense')
+      if (linkedExpenseId) {
+        try {
+          const expense = expenses.get(linkedExpenseId) ?? await request(`${expensesPath}/${encodeURIComponent(linkedExpenseId)}`)
+          expenses.set(expense.id, expense)
+          openShares.add(expense.id)
+        } catch {
+          linkedExpenseError = true
+        }
+      }
+      render()
+      if (linkedExpenseId && !linkedExpenseError) {
+        document.getElementById(`expense-${linkedExpenseId}`)?.scrollIntoView({ block: 'nearest' })
+      }
+      showParticipants()
     } else {
       const savedExpenses = JSON.parse(localStorage.getItem(guestKey) ?? '[]')
       for (const expense of savedExpenses) expenses.set(expense.id, expense)
@@ -229,8 +301,9 @@ async function initialize() {
     for (const label of document.querySelectorAll('[data-expense-household]')) label.textContent = name
     document.querySelector('#expense-split-note').textContent = guestMode
       ? 'Guest expenses are saved in this browser.'
-      : `You paid. The amount is split equally among members of ${name}.`
-    showMessage(guestMode ? 'Guest mode. Expenses are saved in this browser.' : '')
+      : 'You paid. Choose which roommates share the expense.'
+    if (linkedExpenseError) showMessage('This expense is unavailable in the active household.')
+    else showMessage(guestMode ? 'Guest mode. Expenses are saved in this browser.' : '')
     addButton.disabled = false
   } catch (error) {
     showMessage(error instanceof SyntaxError ? 'Could not read saved expense or session data.' : error.message,
@@ -257,12 +330,14 @@ loadButton.addEventListener('click', async () => {
 
 addButton.addEventListener('click', () => {
   form.reset()
+  updateWeights()
   formError.hidden = true
   const today = new Date()
   form.elements.spentOn.value = new Date(today.getTime() - today.getTimezoneOffset() * 60000)
     .toISOString().slice(0, 10)
   dialog.showModal()
 })
+participantFields.addEventListener('change', updateWeights)
 cancelButton.addEventListener('click', () => dialog.close())
 dialog.addEventListener('cancel', (event) => {
   if (saveButton.disabled) event.preventDefault()
@@ -281,6 +356,18 @@ form.addEventListener('submit', async (event) => {
     formError.textContent = 'Enter an expense description.'
     formError.hidden = false
     return
+  }
+  if (!guestMode) {
+    const people = fields.getAll('participant')
+    if (people.length === 0) {
+      formError.textContent = 'Include at least one roommate.'
+      formError.hidden = false
+      return
+    }
+    const weighted = fields.get('splitMethod') === 'weighted'
+    body.participants = people.map((userId) => weighted
+      ? { userId, weight: Number(fields.get(`weight-${userId}`)) }
+      : { userId })
   }
 
   saveButton.disabled = true

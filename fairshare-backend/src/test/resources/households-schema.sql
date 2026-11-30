@@ -1,3 +1,6 @@
+create schema if not exists auth;
+create table if not exists auth.users (id uuid primary key, raw_user_meta_data varchar);
+
 create table if not exists public.households (
     id uuid primary key,
     name varchar(100) not null,

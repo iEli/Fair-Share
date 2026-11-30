@@ -53,6 +53,20 @@ public class ExpenseController {
         return expenses.balances(householdId, authClient.requireUserId(authorization));
     }
 
+    @GetMapping("/bills")
+    public List<ExpenseService.OutstandingBill> bills(@PathVariable UUID householdId,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @RequestParam(defaultValue = "20") int limit, @RequestParam(defaultValue = "0") int offset) {
+        return expenses.bills(householdId, authClient.requireUserId(authorization), limit, offset);
+    }
+
+    @GetMapping("/activity")
+    public List<ExpenseService.ActivityEntry> activity(@PathVariable UUID householdId,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @RequestParam(defaultValue = "20") int limit, @RequestParam(defaultValue = "0") int offset) {
+        return expenses.activity(householdId, authClient.requireUserId(authorization), limit, offset);
+    }
+
     @GetMapping("/expenses/{expenseId}")
     public ExpenseResponse get(@PathVariable UUID householdId, @PathVariable UUID expenseId,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {

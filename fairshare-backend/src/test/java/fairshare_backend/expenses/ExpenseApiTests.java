@@ -117,6 +117,59 @@ class ExpenseApiTests {
     }
 
     @Test
+    void weightsOnlySelectedRoommatesAndAllocatesLeftoverCents() throws Exception {
+        UUID third = UUID.randomUUID();
+        addMember(UUID.fromString(base.split("/")[3]), third, Instant.parse("2026-01-03T00:00:00Z"));
+        create("""
+                {"description":"Groceries","amount":10.01,"participants":[
+                    {"userId":"%s","weight":2},{"userId":"%s"}]}
+                """.formatted(roommate, third))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.shares[*].userId", containsInAnyOrder(roommate.toString(), third.toString())))
+                .andExpect(jsonPath("$.shares[?(@.userId == '%s')].amount", roommate).value(containsInAnyOrder(6.67)))
+                .andExpect(jsonPath("$.shares[?(@.userId == '%s')].amount", third).value(containsInAnyOrder(3.34)))
+                .andExpect(jsonPath("$.outstandingAmount").value(10.01));
+
+        create("""
+                {"description":"Paper towels","amount":0.01,"participants":[
+                    {"userId":"%s"},{"userId":"%s"}]}
+                """.formatted(third, roommate))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.shares[?(@.userId == '%s')].amount", roommate).value(containsInAnyOrder(0.01)))
+                .andExpect(jsonPath("$.shares[?(@.userId == '%s')].amount", third).value(containsInAnyOrder(0.0)));
+    }
+
+    @Test
+    void rejectsEmptyDuplicateNonmemberAndInvalidWeightedSelections() throws Exception {
+        for (String participants : List.of(
+                "[]", "[{\"userId\":\"%s\"}]".formatted(outsider),
+                "[{\"userId\":\"%s\"},{\"userId\":\"%s\"}]".formatted(roommate, roommate),
+                "[{\"userId\":\"%s\",\"weight\":1.5}]".formatted(roommate),
+                "[{\"userId\":\"%s\",\"weight\":0}]".formatted(roommate))) {
+            create("""
+                    {"description":"Groceries","amount":10,"participants":%s}
+                    """.formatted(participants)).andExpect(status().isBadRequest());
+        }
+        create("""
+                {"description":"Groceries","amount":10,"participants":[{"userId":"%s"}],
+                    "shares":[{"userId":"%s","amount":10}]}
+                """.formatted(roommate, roommate)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void onlyHouseholdMembersCanSeeRoommateDisplayNames() throws Exception {
+        jdbc.update("update auth.users set raw_user_meta_data = ? where id = ?",
+                "{\"first_name\":\"Pat\",\"last_name\":\"Jones\",\"private_field\":\"hidden\"}", roommate);
+        String path = base.substring(0, base.lastIndexOf('/')) + "/members";
+        mvc.perform(get(path).header("Authorization", "Bearer payer"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[1].userId").value(roommate.toString()))
+                .andExpect(jsonPath("$[1].displayName").value("Pat Jones"))
+                .andExpect(jsonPath("$[1].private_field").doesNotExist());
+        mvc.perform(get(path).header("Authorization", "Bearer outsider")).andExpect(status().isNotFound());
+    }
+
+    @Test
     void isolatesHouseholdsAndRequiresAuthentication() throws Exception {
         String location = create(customSplit(roommate, "10.00")).andExpect(status().isCreated())
                 .andReturn().getResponse().getHeader("Location");
@@ -171,6 +224,64 @@ class ExpenseApiTests {
                 .andExpect(jsonPath("$[1].userId").value(roommate.toString()))
                 .andExpect(jsonPath("$[1].owes").value(40))
                 .andExpect(jsonPath("$[1].net").value(-40));
+        mvc.perform(get(path).header("Authorization", "Bearer outsider")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void billsOnlyShowTheCallersUnpaidSharesAndDisappearWhenSettled() throws Exception {
+        String location = create("""
+                {"description":"Groceries","amount":60,"spentOn":"2026-01-02"}
+                """).andExpect(status().isCreated()).andReturn().getResponse().getHeader("Location");
+        create("""
+                {"description":"Personal item","amount":10,"participants":[{"userId":"%s"}]}
+                """.formatted(payer)).andExpect(status().isCreated());
+        pay(location, "payer", UUID.randomUUID(), "10.00").andExpect(status().isOk());
+        String path = base.substring(0, base.lastIndexOf('/')) + "/bills";
+
+        mvc.perform(get(path).header("Authorization", "Bearer roommate"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].payerUserId").value(payer.toString()))
+                .andExpect(jsonPath("$[0].description").value("Groceries"))
+                .andExpect(jsonPath("$[0].spentOn").value("2026-01-02"))
+                .andExpect(jsonPath("$[0].shareAmount").value(30))
+                .andExpect(jsonPath("$[0].outstandingAmount").value(20));
+        mvc.perform(get(path).header("Authorization", "Bearer payer"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get(path).header("Authorization", "Bearer outsider")).andExpect(status().isNotFound());
+
+        pay(location, "payer", UUID.randomUUID(), "20.00").andExpect(status().isOk());
+        mvc.perform(get(path).header("Authorization", "Bearer roommate"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void activityShowsRecordedExpensesAndPaymentsNewestFirstWithoutRetryDuplicates() throws Exception {
+        String location = create(customSplit(roommate, "10.00")).andExpect(status().isCreated())
+                .andReturn().getResponse().getHeader("Location");
+        UUID payment = UUID.randomUUID();
+        pay(location, "payer", payment, "4.00").andExpect(status().isOk());
+        pay(location, "payer", payment, "4.00").andExpect(status().isOk());
+        String expenseId = location.substring(location.lastIndexOf('/') + 1);
+        String path = base.substring(0, base.lastIndexOf('/')) + "/activity";
+        String other = "/api/households/" + createHousehold(payer) + "/expenses";
+        mvc.perform(post(other).header("Authorization", "Bearer payer").contentType("application/json")
+                .content("{\"description\":\"Other household\",\"amount\":1}")).andExpect(status().isCreated());
+
+        mvc.perform(get(path).header("Authorization", "Bearer roommate"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].kind").value("reimbursement"))
+                .andExpect(jsonPath("$[0].expenseId").value(expenseId))
+                .andExpect(jsonPath("$[0].actorUserId").value(roommate.toString()))
+                .andExpect(jsonPath("$[0].payerUserId").value(payer.toString()))
+                .andExpect(jsonPath("$[0].amount").value(4))
+                .andExpect(jsonPath("$[0].occurredAt").exists())
+                .andExpect(jsonPath("$[1].kind").value("expense"))
+                .andExpect(jsonPath("$[1].description").value("Groceries"));
+        mvc.perform(get(path).param("limit", "1").param("offset", "1").header("Authorization", "Bearer payer"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].kind").value("expense"));
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
         mvc.perform(get(path).header("Authorization", "Bearer outsider")).andExpect(status().isNotFound());
     }
 
