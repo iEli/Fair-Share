@@ -16,7 +16,7 @@ For a quick walkthrough, open **Log in → View demo household** to reach the sa
 | Account screens | [Login](fairshare_site/login.html), [signup](fairshare_site/signup.html), [auth script](fairshare_site/auth.mjs), [auth client](fairshare_site/auth-client.mjs) | The forms call the Java API. Auth client handles the requests and stores the sign-in session in the browser. |
 | Dashboard and household pages | [Dashboard](fairshare_site/dashboard.html), [shared styles](fairshare_site/styles.css) | Dashboard, balances, bills, and activity use the selected household after sign-in. Bills shows outstanding shares for the current user, and activity shows recorded expenses and reimbursements. |
 | Inventory | [Inventory page](fairshare_site/inventory.html), [inventory script](fairshare_site/inventory.mjs), [guest storage](fairshare_site/inventory-store.mjs) | Lists items, adds items, and adjusts quantities. Signed-in users use the household inventory API. Guest inventory is saved in the browser. |
-| Shopping list | [Shopping list page](fairshare_site/shopping-list.html), [shopping list script](fairshare_site/shopping-list.mjs) | Adds items with an optional category and name of the person who added them. Additions are saved in the browser. |
+| Shopping list | [Shopping list page](fairshare_site/shopping-list.html), [shopping API](fairshare-backend/src/main/java/fairshare_backend/shopping) | Household members can add items, see who added them, and save or undo check-offs. Inventory can add items to the same list. Guests have a separate browser-local list. |
 | Java API | [auth](fairshare-backend/src/main/java/fairshare_backend/auth), [households](fairshare-backend/src/main/java/fairshare_backend/households), [inventory](fairshare-backend/src/main/java/fairshare_backend/inventory), [expenses](fairshare-backend/src/main/java/fairshare_backend/expenses) | Handles account access, household management, inventory, and shared expenses. |
 | Database | [Supabase migrations](supabase/migrations) | SQL defines the PostgreSQL tables for households, memberships, invitations, inventory, and expenses. |
 | Tests and team docs | [Frontend tests](fairshare/tests), [backend tests](fairshare-backend/src/test), [team agreement](docs/TEAM%20AGREEMENT.md) | Checks key behaviors and documents how the team works together. |
@@ -137,6 +137,9 @@ Household endpoints require `Authorization: Bearer <Supabase access token>`.
 | `GET` | `/api/households/{id}/inventory` | Lists household inventory items |
 | `POST` | `/api/households/{id}/inventory` | Adds an item with its starting quantity |
 | `PATCH` | `/api/households/{id}/inventory/{itemId}/quantity` | Adds or removes one item from stock (`delta` is `1` or `-1`) |
+| `GET` | `/api/households/{id}/shopping` | Lists shopping items for the selected household |
+| `POST` | `/api/households/{id}/shopping` | Adds an item and attributes it to the authenticated member |
+| `PATCH` | `/api/households/{id}/shopping/{itemId}` | Sets the item's checked state |
 
 Household details include `id`, `name`, `ownerUserId`, `memberUserIds`, and `createdAt`.
 The details endpoint returns `401` without a valid Supabase token and `404` for both
@@ -147,6 +150,13 @@ Example create request body:
 ```json
 { "name": "Our apartment" }
 ```
+
+### Shopping list
+
+Apply [the shopping list migration](supabase/migrations/20261201002326_create_shopping_items.sql)
+before enabling the shared list. Adding an item takes a client-generated UUID in
+`id`, a `name`, and an optional `category`. Reuse the same ID and fields when
+retrying. Checking an item on or off sends `{"checked":true}` or `{"checked":false}`.
 
 ### Household expenses
 

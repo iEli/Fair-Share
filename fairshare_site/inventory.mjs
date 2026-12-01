@@ -7,6 +7,7 @@ import {
   householdSession, loadActiveHousehold, showHouseholdNavigation,
 } from './household-context.mjs'
 import { loadGuestItems, saveGuestItems } from './inventory-store.mjs'
+import { addShoppingItem } from './shopping-store.mjs'
 
 const grid = document.querySelector('#inventory-grid')
 const message = document.querySelector('#inventory-message')
@@ -19,14 +20,22 @@ const cancelButton = document.querySelector('#cancel-add-item')
 const apiBase = document.querySelector('meta[name="fairshare-api-base"]')?.content ?? ''
 
 let accessToken = null
+let session = null
 let household = null
 let guestMode = false
 let items = []
+const shoppingRequests = new Map()
+const addingToShoppingList = new Set()
 
 grid.replaceChildren()
 
-function showMessage(text = '') {
+function showMessage(text = '', shoppingLink = false) {
   message.textContent = text
+  if (shoppingLink) {
+    const link = makeElement('a', '', 'View shopping list')
+    link.href = 'shopping-list.html'
+    message.append(' ', link)
+  }
   message.hidden = text.length === 0
 }
 
@@ -127,8 +136,8 @@ function render() {
     actions.append(increase, decrease)
     const shoppingButton = makeElement('button', 'shopping-button', 'Add to shopping list')
     shoppingButton.type = 'button'
-    shoppingButton.disabled = true
-    shoppingButton.title = 'Shopping list integration is not available yet'
+    shoppingButton.dataset.shoppingItemId = item.id
+    shoppingButton.disabled = addingToShoppingList.has(item.id)
     actions.append(shoppingButton)
     actions.append(makeElement('span', `status-dot ${status}`))
     card.append(actions)
@@ -143,7 +152,6 @@ function setHouseholdName(name) {
 
 // Use guest storage without a session, or open the selected household.
 async function initialize() {
-  let session
   try {
     session = await householdSession()
   } catch (error) {
@@ -177,6 +185,29 @@ async function initialize() {
   }
 }
 
+grid.addEventListener('click', async (event) => {
+  const button = event.target.closest('button[data-shopping-item-id]')
+  if (!button || (!household && !guestMode)) return
+  const itemId = button.dataset.shoppingItemId
+  if (addingToShoppingList.has(itemId)) return
+  const item = items.find(({ id }) => id === itemId)
+  const request = shoppingRequests.get(itemId) ?? { id: crypto.randomUUID(), name: item.name, category: item.category }
+  shoppingRequests.set(itemId, request)
+  addingToShoppingList.add(itemId)
+  button.disabled = true
+  try {
+    const added = await addShoppingItem(session, household, request)
+    shoppingRequests.delete(itemId)
+    showMessage(`${added.name} added to the shopping list.`, true)
+  } catch (error) {
+    showMessage(error.status === 401 ? 'Your sign-in session expired. Please log in again.' : error.message)
+  } finally {
+    addingToShoppingList.delete(itemId)
+    const currentButton = grid.querySelector(`button[data-shopping-item-id="${CSS.escape(itemId)}"]`)
+    if (currentButton) currentButton.disabled = false
+  }
+})
+
 function startGuestMode(statusMessage) {
   try {
     items = loadGuestItems()
@@ -195,7 +226,7 @@ grid.addEventListener('click', async (event) => {
   const button = event.target.closest('button[data-item-id]')
   if (!button || (!household && !guestMode)) return
 
-  const cardButtons = button.closest('.item-actions').querySelectorAll('button')
+  const cardButtons = button.closest('.item-actions').querySelectorAll('button[data-delta]')
   cardButtons.forEach((cardButton) => { cardButton.disabled = true })
   showMessage()
   if (guestMode) {
