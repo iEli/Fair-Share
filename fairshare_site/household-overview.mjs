@@ -1,5 +1,6 @@
 import {
-  householdRequest, householdSession, loadActiveHousehold, pendingInvite, showHouseholdNavigation,
+  householdRequest, householdSession, loadActiveHousehold, loadHouseholdMemberNames,
+  pendingInvite, showHouseholdNavigation,
 } from './household-context.mjs'
 
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
@@ -10,7 +11,7 @@ function balanceSummary(balance) {
   return `Owes ${money.format(balance.owes)} · Is owed ${money.format(balance.owed)}`
 }
 
-function renderBalances(balances, userId) {
+function renderBalances(balances, userId, names) {
   const own = balances.find((balance) => balance.userId === userId)
   if (!own) throw new Error('Could not find your balance.')
   document.querySelector('#member-net').textContent = money.format(own.net)
@@ -18,14 +19,14 @@ function renderBalances(balances, userId) {
   document.querySelector('#live-balances').hidden = false
 
   const list = document.querySelector('#roommate-balances')
-  for (const [index, balance] of balances.entries()) {
+  for (const balance of balances) {
     if (balance.userId === userId) continue
     const card = document.createElement('article')
     card.className = 'simple-card balance-card'
     const copy = document.createElement('div')
     copy.className = 'simple-card-copy'
     const name = document.createElement('h2')
-    name.textContent = `Roommate ${index + 1}`
+    name.textContent = names.get(balance.userId)?.trim() || 'Name unavailable'
     const summary = document.createElement('p')
     summary.textContent = balanceSummary(balance)
     copy.append(name, summary)
@@ -67,12 +68,15 @@ async function initialize() {
       dashboard.hidden = false
     }
 
-    const balances = await householdRequest(session, `/api/households/${household.id}/balances`)
+    const [balances, names] = await Promise.all([
+      householdRequest(session, `/api/households/${household.id}/balances`),
+      dashboard ? undefined : loadHouseholdMemberNames(session, household),
+    ])
     if (dashboard) {
       const own = balances.find((balance) => balance.userId === session.user.id)
       document.querySelector('#dashboard-balance').textContent = own ? `Your net balance is ${money.format(own.net)}.` : ''
     } else {
-      renderBalances(balances, session.user.id)
+      renderBalances(balances, session.user.id, names)
     }
     status.textContent = ''
   } catch (error) {
